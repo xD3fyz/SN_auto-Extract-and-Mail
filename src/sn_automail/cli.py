@@ -314,7 +314,7 @@ def crawl_site_for_contact_info(homepage_url: str, max_pages: int = 4) -> Contac
         phones.extend(page_phones)
 
     emails = dedupe_preserve_order(emails)
-    phones = dedupe_preserve_order(phones)
+    phones = filter_allowed_phones(phones)
     if not emails and not phones:
         notes.append("no contact info found on homepage/contact pages")
     return ContactInfo(homepage_url, emails, phones, [page.url for page in pages], "; ".join(notes) if notes else "ok")
