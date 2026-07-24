@@ -30,7 +30,7 @@ from urllib.request import Request, urlopen
 
 from openpyxl import load_workbook
 
-# 这组正则分别负责抓邮箱、mailto 链接、href 链接、title 和电话号码。
+# reviewed: fixed regular expression for using below
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 MAILTO_RE = re.compile(r"mailto:([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})", re.I)
 HREF_RE = re.compile(r'href=["\']([^"\']+)["\']', re.I)
@@ -38,14 +38,6 @@ TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 TEXT_RE = re.compile(r"<[^>]+>")
 PHONE_RE = re.compile(r"(?:\+?\d[\d()\-\s]{6,}\d)")
 
-# 这些提示词是启发式规则：排除目录站、识别官网入口、识别联系页。
-LISTING_HOST_HINTS = (
-    "yellowpages",
-    "yelp",
-    "tripadvisor",
-    "facebook.com",
-    "linkedin.com",
-)
 WEBSITE_PATH_HINTS = (
     "website",
     "web-site",
@@ -65,7 +57,7 @@ CONTACT_PATH_HINTS = (
 )
 
 
-# Lead 对应 Excel 中的一行原始客户数据。
+# reviewed: load csv prep to use (fixed form)
 @dataclass
 class Lead:
     row: int
@@ -76,7 +68,7 @@ class Lead:
     contact_method: str
 
 
-# ContactInfo 是单个客户最终聚合出来的联系方式结果。
+# reviewed: fixed target info
 @dataclass
 class ContactInfo:
     homepage_url: str
@@ -86,14 +78,14 @@ class ContactInfo:
     notes: str
 
 
-# PageFetch 用来保存一个页面的 URL 和抓回来的 HTML 文本。
+# reviewed: fixed web page info
 @dataclass
 class PageFetch:
     url: str
     html: str
 
 
-# 找输入文件时，优先看项目根目录，再回退到 data/raw/。
+# reviewed: find newest 1csv doc
 def find_input_workbook(root: Path) -> Path:
     candidates = sorted(root.glob("*.xlsx"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not candidates:
@@ -104,21 +96,22 @@ def find_input_workbook(root: Path) -> Path:
     return candidates[0]
 
 
-# 把单元格值或其他输入安全地转成去空白字符串。
+# reviewed: trans any value to str without space
 def safe_text(value) -> str:
     if value is None:
         return ""
     return str(value).strip()
 
 
-# 去掉 HTML 标签，得到更适合提取电话号码的纯文本。
+# reviewed: clean html tag for text
 def strip_html(html: str) -> str:
     text = TEXT_RE.sub(" ", html)
     return re.sub(r"\s+", " ", text).strip()
 
 
-# 读取 Excel 表头和数据行，并转换成 Lead 列表供后续爬取使用。
+# reviewed
 def read_leads(path: Path) -> tuple[object, list[Lead], dict[str, int], str]:
+    #get titles
     wb = load_workbook(path)
     ws = wb[wb.sheetnames[0]]
     headers: dict[str, int] = {}
@@ -126,12 +119,16 @@ def read_leads(path: Path) -> tuple[object, list[Lead], dict[str, int], str]:
         header = safe_text(ws.cell(1, col).value)
         if header:
             headers[header] = col
-
+    #
+    
+    #check if headers run correct
     required = ["Company", "Country", "Category", "Listing_URL", "Contact_Method"]
     missing = [name for name in required if name not in headers]
     if missing:
         raise ValueError(f"Missing expected columns: {missing}. Found: {list(headers)}")
-
+    #
+    
+    #find real url here! fixed leads which an important data
     leads: list[Lead] = []
     for row in range(2, ws.max_row + 1):
         company = safe_text(ws.cell(row, headers["Company"]).value)
@@ -169,7 +166,7 @@ def fetch_url(url: str, timeout: int = 20) -> str:
     return data.decode(charset, errors="ignore")
 
 
-# 判断两个 URL 是否属于同一个站点，避免爬取时跳到外站。
+# reviewed: depend if same site
 def same_site(url_a: str, url_b: str) -> bool:
     try:
         a = urlparse(url_a)
@@ -179,7 +176,7 @@ def same_site(url_a: str, url_b: str) -> bool:
         return False
 
 
-# 把相对链接补全成绝对链接，便于后续统一处理。
+# reviewed: use urllib.parse pack to fix a useable url
 def normalize_url(base: str, href: str) -> str:
     href = href.strip()
     if not href:
@@ -190,7 +187,7 @@ def normalize_url(base: str, href: str) -> str:
     return urljoin(base, href)
 
 
-# 清理 URL，减少尾部斜杠带来的重复。
+# reviewed:  clean URL, delete "/" from behind
 def clean_url(url: str) -> str:
     parsed = urlparse(url)
     if not parsed.scheme:
@@ -199,7 +196,7 @@ def clean_url(url: str) -> str:
     return f"{parsed.scheme}://{parsed.netloc}{path}"
 
 
-# 去重同时保留原始顺序，适合处理链接、邮箱、电话这类结果列表。
+# reviewed: promise not repeat
 def dedupe_preserve_order(values: Iterable[str]) -> list[str]:
     seen = set()
     out: list[str] = []
@@ -210,7 +207,7 @@ def dedupe_preserve_order(values: Iterable[str]) -> list[str]:
     return out
 
 
-# 从文本中提取常见格式的邮箱。
+# reviewed: get email
 def extract_emails_from_text(text: str) -> list[str]:
     emails = set()
     for match in EMAIL_RE.findall(text):
@@ -220,7 +217,7 @@ def extract_emails_from_text(text: str) -> list[str]:
     return sorted(emails)
 
 
-# 从纯文本中提取电话号码，并用数字长度过滤明显误识别结果。
+# reviewed: get phone number
 def extract_phones_from_text(text: str) -> list[str]:
     phones: list[str] = []
     for match in PHONE_RE.findall(text):
@@ -232,7 +229,7 @@ def extract_phones_from_text(text: str) -> list[str]:
     return dedupe_preserve_order(phones)
 
 
-# 从 HTML 中提取可跟进的链接，并统一成绝对 URL。
+# reviewed get href links from html
 def extract_links(html: str, base_url: str) -> list[str]:
     links: list[str] = []
     for href in HREF_RE.findall(html):
@@ -242,13 +239,8 @@ def extract_links(html: str, base_url: str) -> list[str]:
     return dedupe_preserve_order(links)
 
 
-# 判断一个链接是否仍然是黄页、点评站或社交平台，而不是客户自己的站。
-def is_listing_like(url: str) -> bool:
-    netloc = urlparse(url).netloc.lower()
-    return any(hint in netloc for hint in LISTING_HOST_HINTS)
 
-
-# 从 listing 页面里猜测客户官网链接。它只是补充信息来源，不是唯一目标。
+# guess the main page of targets
 def extract_homepage_url(listing_html: str, listing_url: str) -> str:
     candidates = extract_links(listing_html, listing_url)
 
@@ -258,8 +250,6 @@ def extract_homepage_url(listing_html: str, listing_url: str) -> str:
         parsed = urlparse(url)
         path = parsed.path.lower()
         netloc = parsed.netloc.lower()
-        if is_listing_like(url):
-            continue
         if any(hint in path for hint in WEBSITE_PATH_HINTS):
             preferred.append(url)
             continue
@@ -272,7 +262,7 @@ def extract_homepage_url(listing_html: str, listing_url: str) -> str:
     return ordered[0] if ordered else ""
 
 
-# 从官网首页里挑出更像 contact/about/support 的页面，缩小爬取范围。
+# reviewed pick contact/about/support like page
 def extract_candidate_links(html: str, base_url: str) -> list[str]:
     candidates: list[str] = []
     for link in extract_links(html, base_url):
@@ -284,7 +274,7 @@ def extract_candidate_links(html: str, base_url: str) -> list[str]:
     return dedupe_preserve_order(candidates)
 
 
-# 对单个页面做联系方式提取，邮箱和电话分别走不同规则。
+# extract mail and phone from main page！！
 def extract_contact_info(html: str) -> tuple[list[str], list[str]]:
     text = strip_html(html)
     emails = extract_emails_from_text(html)
@@ -293,7 +283,7 @@ def extract_contact_info(html: str) -> tuple[list[str], list[str]]:
     return dedupe_preserve_order(emails), dedupe_preserve_order(phones)
 
 
-# 官网补充抓取流程：先抓首页，再抓少量联系页，补足 listing 中没有的联系方式。
+# not reviewed: only activate when listing dont catch any email 
 def crawl_site_for_contact_info(homepage_url: str, max_pages: int = 4) -> ContactInfo:
     if not homepage_url:
         return ContactInfo("", [], [], [], "homepage not found on listing page")
@@ -327,7 +317,7 @@ def crawl_site_for_contact_info(homepage_url: str, max_pages: int = 4) -> Contac
     return ContactInfo(homepage_url, emails, phones, [page.url for page in pages], "; ".join(notes) if notes else "ok")
 
 
-# 单个客户的总流程：先抓 listing，再补官网，最后合并所有联系方式和来源说明。
+# reviewed: main function!!! only reviewed listing exist way
 def scrape_lead(lead: Lead, max_pages: int = 4) -> ContactInfo:
     if not lead.listing_url:
         return ContactInfo("", [], [], [], "no listing url")
@@ -339,27 +329,33 @@ def scrape_lead(lead: Lead, max_pages: int = 4) -> ContactInfo:
 
     listing_emails, listing_phones = extract_contact_info(listing_html)
     homepage_url = extract_homepage_url(listing_html, lead.listing_url)
-    site_result = crawl_site_for_contact_info(homepage_url, max_pages=max_pages)
-
-    emails = dedupe_preserve_order(listing_emails + site_result.emails)
-    phones = dedupe_preserve_order(listing_phones + site_result.phones)
-    source_urls = dedupe_preserve_order([lead.listing_url] + site_result.source_urls)
-
     note_parts: list[str] = []
     title_match = TITLE_RE.search(listing_html)
     if title_match:
         note_parts.append(f"listing title: {re.sub(r'\s+', ' ', title_match.group(1)).strip()}")
     if listing_emails or listing_phones:
         note_parts.append("contact info found on listing page")
-    if site_result.notes:
-        note_parts.append(site_result.notes)
+
+    emails = list(listing_emails)
+    phones = list(listing_phones)
+    source_urls = [lead.listing_url]
+    if not emails and not phones and homepage_url:
+        site_result = crawl_site_for_contact_info(homepage_url, max_pages=max_pages)
+        emails = dedupe_preserve_order(emails + site_result.emails)
+        phones = dedupe_preserve_order(phones + site_result.phones)
+        source_urls = dedupe_preserve_order(source_urls + site_result.source_urls)
+        if site_result.notes:
+            note_parts.append(site_result.notes)
+    elif homepage_url:
+        note_parts.append("homepage skipped because listing already had contact info")
+
     if not emails and not phones:
         note_parts.append("no email or phone found")
 
     return ContactInfo(homepage_url, emails, phones, source_urls, "; ".join(dedupe_preserve_order(note_parts)))
 
 
-# 构造邮件对象，把发件人、收件人、标题和正文拼成完整邮件。
+# reviewed import EmailMessage!
 def build_message(sender: str, recipient: str, subject: str, body: str, reply_to: str | None = None) -> EmailMessage:
     msg = EmailMessage()
     msg["From"] = sender
@@ -371,7 +367,7 @@ def build_message(sender: str, recipient: str, subject: str, body: str, reply_to
     return msg
 
 
-# 真正执行 SMTP 发送，支持 SSL 和 STARTTLS 两种常见方式。
+# reviewed: SMTP sent, include SSL and STARTTLS way
 def send_email(
     host: str,
     port: int,
@@ -397,7 +393,19 @@ def send_email(
         smtp.send_message(message)
 
 
-# 读取邮件模板；如果首行是 Subject:，就把它当成邮件标题。
+# reviewed: read email temple!!!
+# Subject: Inquiry about your business
+
+# Hello {company},
+
+# I found your listing and would like to contact you regarding your services.
+# If possible, please reply to this email or share the best contact person.
+
+# Best regards,
+# {sender_name}
+#
+# you should use in cmd: 'python -m src.sn_automail.cli --sender-name "Your Name"'
+#
 def load_template(path: Path | None, fallback_subject: str, fallback_body: str) -> tuple[str, str]:
     if not path:
         return fallback_subject, fallback_body
@@ -411,7 +419,7 @@ def load_template(path: Path | None, fallback_subject: str, fallback_body: str) 
     return subject, body
 
 
-# 主程序负责把参数解析、批量抓取、结果回写、CSV 输出和可选发信串起来。
+# reviewed
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Scrape contact info from a workbook and optionally send outreach emails.")
     parser.add_argument("--input", type=Path, help="Input workbook path. Defaults to the newest .xlsx in the project.")
@@ -457,7 +465,7 @@ def main(argv: list[str] | None = None) -> int:
     status_col = headers.get("Contact_Scrape_Status")
     send_col = headers.get("Email_Send_Status")
 
-    # 如果输出列还不存在，就在原表右侧补齐，便于直接回写结果。
+    # reviewed: If the output column does not exist yet, add it to the right side of the original table to facilitate the direct re-entry of the results.
     next_col = ws.max_column + 1
     if homepage_col is None:
         homepage_col = next_col
@@ -493,7 +501,7 @@ def main(argv: list[str] | None = None) -> int:
     total_found = 0
     total_sent = 0
 
-    # 主循环按客户逐行处理：抓联系方式、回写 Excel、记录 CSV、必要时发信。
+    # reviewed: The main loop processes each customer one by one: it captures contact information, writes it to Excel, records it in CSV format, and sends an email if necessary.
     for idx, lead in enumerate(leads, start=1):
         contact = scrape_lead(lead, max_pages=args.max_pages)
         emails_str = ", ".join(contact.emails)
@@ -560,7 +568,7 @@ def main(argv: list[str] | None = None) -> int:
 
     wb.save(output_path)
 
-    # 详细日志 CSV 是可选的，联系人 CSV 是固定输出，方便后续筛选或导入。
+    # reviewed: The detailed log CSV file is optional. The contact CSV file is a fixed output and is convenient for subsequent filtering or import.
     if args.csv_log:
         with args.csv_log.open("w", newline="", encoding="utf-8-sig") as f:
             writer = csv.DictWriter(
@@ -587,3 +595,4 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
