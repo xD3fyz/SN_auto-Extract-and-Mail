@@ -14,6 +14,7 @@ dependencies = [
 
 [project.scripts]
 sn-automail = "sn_automail.cli:main"
+sn-automail-gui = "sn_automail.gui:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
