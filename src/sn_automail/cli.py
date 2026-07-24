@@ -37,6 +37,7 @@ HREF_RE = re.compile(r'href=["\']([^"\']+)["\']', re.I)
 TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 TEXT_RE = re.compile(r"<[^>]+>")
 PHONE_RE = re.compile(r"(?:\+?\d[\d()\-\s]{6,}\d)")
+EXCLUDED_EMAIL_DOMAINS = {"yellowpages.com.vn"}
 
 WEBSITE_PATH_HINTS = (
     "website",
@@ -213,6 +214,8 @@ def extract_emails_from_text(text: str) -> list[str]:
     for match in EMAIL_RE.findall(text):
         email = match.strip(".,;:()[]{}<>\"' ").lower()
         if len(email) <= 254:
+            if email.rsplit("@", 1)[-1] in EXCLUDED_EMAIL_DOMAINS:
+                continue
             emails.add(email)
     return sorted(emails)
 
@@ -278,7 +281,7 @@ def extract_candidate_links(html: str, base_url: str) -> list[str]:
 def extract_contact_info(html: str) -> tuple[list[str], list[str]]:
     text = strip_html(html)
     emails = extract_emails_from_text(html)
-    emails.extend(m.lower() for m in MAILTO_RE.findall(html))
+    emails.extend(m.lower() for m in MAILTO_RE.findall(html) if m.lower().rsplit("@", 1)[-1] not in EXCLUDED_EMAIL_DOMAINS)
     phones = extract_phones_from_text(text)
     return dedupe_preserve_order(emails), dedupe_preserve_order(phones)
 
@@ -595,4 +598,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
