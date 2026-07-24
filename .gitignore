@@ -1,4 +1,4 @@
-__pycache__/
+﻿__pycache__/
 *.pyc
 output/
 *.log
@@ -6,3 +6,6 @@ output/
 .venv/
 venv/
 .DS_Store
+data/raw/*
+!data/raw/.gitkeep
+
