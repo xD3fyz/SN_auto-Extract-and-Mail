@@ -60,44 +60,44 @@ Then run with `--send`.
 
 Place the source workbook in `data/raw/` or pass `--input` directly.
 
-## Files and output
+## 文件和输出
 
-- Input workbook: by default the newest `.xlsx` in the project root, then `data/raw/` as a fallback. You can also pass a custom path with `--input`.
-- Template file: any UTF-8 text file passed with `--template`.
-- Enriched workbook: `output/<input_name>_enriched.xlsx` by default, or a custom path via `--output`.
-- Contacts CSV: `output/<input_name>_contacts.csv` by default, or a custom path via `--contacts-csv`.
-- Detailed log CSV: only written when `--csv-log` is set.
+- 输入工作簿：默认先找项目根目录下最新的 `.xlsx`，找不到再回退到 `data/raw/`。你也可以用 `--input` 手动指定路径。
+- 模板文件：任意 UTF-8 文本文件，用 `--template` 传入。
+- 丰富后的 Excel：默认输出到 `output/<input_name>_enriched.xlsx`，也可以用 `--output` 指定路径。
+- 联系人 CSV：默认输出到 `output/<input_name>_contacts.csv`，也可以用 `--contacts-csv` 指定路径。
+- 详细日志 CSV：只有传了 `--csv-log` 才会输出。
 
-Project folders:
+项目目录：
 
-- `data/raw/`: source workbooks
-- `output/`: generated files
+- `data/raw/`：源工作簿
+- `output/`：生成结果
 
-## CLI reference
+## 命令行参数
 
-- `--input <path>`: input Excel workbook.
-- `--output <path>`: output enriched workbook.
-- `--template <path>`: UTF-8 email template file.
-- `--dry-run`: scrape only, do not send mail.
-- `--send`: send mail through SMTP.
-- `--limit <n>`: process only the first `n` leads.
-- `--delay <seconds>`: delay between leads, default `1.2`.
-- `--max-pages <n>`: max extra contact pages to inspect per lead, default `4`.
-- `--subject <text>`: default subject when no template is provided.
-- `--body <text>`: default body when no template is provided.
-- `--smtp-host <host>`: SMTP server host.
-- `--smtp-port <port>`: SMTP server port, default `587`.
-- `--smtp-user <user>`: SMTP username.
-- `--smtp-pass <pass>`: SMTP password.
-- `--smtp-ssl`: use SMTP over SSL.
-- `--smtp-starttls`: use STARTTLS, enabled by default.
-- `--sender <email>`: From address; defaults to `--smtp-user` if empty.
-- `--reply-to <email>`: optional reply-to address.
-- `--sender-name <name>`: value for `{sender_name}` in the body template.
-- `--csv-log <path>`: optional detailed CSV log output.
-- `--contacts-csv <path>`: optional compact contacts CSV output.
+- `--input <path>`：输入 Excel 工作簿。
+- `--output <path>`：输出丰富后的工作簿。
+- `--template <path>`：UTF-8 邮件模板文件。
+- `--dry-run`：只抓取，不发送邮件。
+- `--send`：通过 SMTP 发送邮件。
+- `--limit <n>`：只处理前 `n` 条 lead。
+- `--delay <seconds>`：每条之间的等待时间，默认 `1.2` 秒。
+- `--max-pages <n>`：每个客户最多再抓几个联系页，默认 `4`。
+- `--subject <text>`：没有模板时使用的默认主题。
+- `--body <text>`：没有模板时使用的默认正文。
+- `--smtp-host <host>`：SMTP 服务器地址。
+- `--smtp-port <port>`：SMTP 端口，默认 `587`。
+- `--smtp-user <user>`：SMTP 登录用户名。
+- `--smtp-pass <pass>`：SMTP 登录密码。
+- `--smtp-ssl`：使用 SMTP SSL。
+- `--smtp-starttls`：使用 STARTTLS，默认开启。
+- `--sender <email>`：发件人邮箱地址；如果不传，默认用 `--smtp-user`。
+- `--reply-to <email>`：可选的回复地址。
+- `--sender-name <name>`：正文模板里的 `{sender_name}` 值。
+- `--csv-log <path>`：可选的详细 CSV 日志输出。
+- `--contacts-csv <path>`：可选的简版联系人 CSV 输出。
 
-## Example
+## 示例
 
 ```powershell
 python -m src.sn_automail.cli ^
@@ -115,7 +115,7 @@ python -m src.sn_automail.cli ^
   --send
 ```
 
-For scrape-only mode:
+只抓取不发送时：
 
 ```powershell
 python -m src.sn_automail.cli --input data/leads.xlsx --dry-run
