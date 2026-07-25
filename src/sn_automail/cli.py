@@ -37,6 +37,10 @@ HREF_RE = re.compile(r'href=["\']([^"\']+)["\']', re.I)
 TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 TEXT_RE = re.compile(r"<[^>]+>")
 TEL_RE = re.compile(r"tel:([^\"'\s>]+)", re.I)
+ZALO_TEL_RE = re.compile(
+    r"href=[\x22\x27]tel:([^\x22\x27]+)[\x22\x27].{0,400}?(?:Zalo|WhatsApp|Skype|Line)",
+    re.I | re.S,
+)
 PHONE_RE = re.compile(r"(?:\+?\d[\d()\-\s]{6,}\d)")
 EXCLUDED_EMAIL_DOMAINS = {"yellowpages.com.vn"}
 
@@ -212,10 +216,18 @@ PHONE_EXCLUDED_PATTERNS = (
     re.compile(r"^\d{4}-\d{2}-\d{2}$"),
     re.compile(r"^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$"),
 )
+PHONE_EXCLUDED_SUBSTRINGS = (
+    re.compile(r"\d{4}-\d{2}-\d{2}"),
+    re.compile(r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}"),
+)
+PHONE_CODE_SUFFIX_RE = re.compile(r"-\d{2,}$")
 
 
 def normalize_phone(phone: str) -> str:
-    return re.sub(r"[\s.]+", " ", phone).strip(" .,:;()")
+    compact = re.sub(r"[\s.]+", " ", phone).strip(" .,:;()")
+    compact = re.sub(r"^\+(\d{1,3})\)", r"+\1 ", compact)
+    compact = re.sub(r"^\+?(\d{1,3})[\s-]+", r"+\1 ", compact)
+    return compact
 
 
 def is_allowed_phone(phone: str) -> bool:
@@ -224,14 +236,14 @@ def is_allowed_phone(phone: str) -> bool:
         return False
     if any(pattern.fullmatch(compact) for pattern in PHONE_EXCLUDED_PATTERNS):
         return False
+    if any(pattern.search(compact) for pattern in PHONE_EXCLUDED_SUBSTRINGS):
+        return False
+    if PHONE_CODE_SUFFIX_RE.search(compact):
+        return False
     digits = re.sub(r"\D", "", compact)
-    if len(digits) < 8 or len(digits) > 15:
+    if len(digits) < 10 or len(digits) > 15:
         return False
-    if not any(ch in compact for ch in "+() -") and len(digits) < 10:
-        return False
-    if compact.count("-") >= 2 and len(digits) <= 8:
-        return False
-    return True
+    return compact.startswith("+")
 
 
 def filter_allowed_phones(phones: Iterable[str]) -> list[str]:
@@ -239,7 +251,9 @@ def filter_allowed_phones(phones: Iterable[str]) -> list[str]:
     for phone in phones:
         compact = normalize_phone(phone)
         if is_allowed_phone(compact):
-            allowed.append(compact)
+            digits = re.sub(r"\D", "", compact)
+            if compact.startswith("+"):
+                allowed.append(f"+{digits}")
     return dedupe_preserve_order(allowed)
 
 
@@ -317,11 +331,16 @@ def extract_contact_info(html: str) -> tuple[list[str], list[str]]:
     text = strip_html(html)
     emails = extract_emails_from_text(html)
     emails.extend(m.lower() for m in MAILTO_RE.findall(html) if m.lower().rsplit("@", 1)[-1] not in EXCLUDED_EMAIL_DOMAINS)
-    phone_candidates = []
-    for raw_tel in TEL_RE.findall(html):
-        phone_candidates.append(normalize_phone(raw_tel.removeprefix("+").removeprefix("00")))
-    phone_candidates.extend(extract_phones_from_text(text))
-    phones = filter_allowed_phones(phone_candidates)
+    # Priority: if a Zalo/WhatsApp-tagged tel: link exists, use only that
+    zalo_matches = ZALO_TEL_RE.findall(html)
+    if zalo_matches:
+        phones = filter_allowed_phones(normalize_phone(z) for z in zalo_matches)
+    else:
+        phone_candidates = []
+        for raw_tel in TEL_RE.findall(html):
+            phone_candidates.append(normalize_phone(raw_tel))
+        phone_candidates.extend(extract_phones_from_text(text))
+        phones = filter_allowed_phones(phone_candidates)
     return dedupe_preserve_order(emails), dedupe_preserve_order(phones)
 
 
