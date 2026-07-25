@@ -208,6 +208,40 @@ def dedupe_preserve_order(values: Iterable[str]) -> list[str]:
             out.append(value)
     return out
 
+PHONE_EXCLUDED_PATTERNS = (
+    re.compile(r"^\d{4}-\d{2}-\d{2}$"),
+    re.compile(r"^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$"),
+)
+
+
+def normalize_phone(phone: str) -> str:
+    return re.sub(r"[\s.]+", " ", phone).strip(" .,:;()")
+
+
+def is_allowed_phone(phone: str) -> bool:
+    compact = normalize_phone(phone)
+    if not compact:
+        return False
+    if any(pattern.fullmatch(compact) for pattern in PHONE_EXCLUDED_PATTERNS):
+        return False
+    digits = re.sub(r"\D", "", compact)
+    if len(digits) < 8 or len(digits) > 15:
+        return False
+    if not any(ch in compact for ch in "+() -") and len(digits) < 10:
+        return False
+    if compact.count("-") >= 2 and len(digits) <= 8:
+        return False
+    return True
+
+
+def filter_allowed_phones(phones: Iterable[str]) -> list[str]:
+    allowed: list[str] = []
+    for phone in phones:
+        compact = normalize_phone(phone)
+        if is_allowed_phone(compact):
+            allowed.append(compact)
+    return dedupe_preserve_order(allowed)
+
 
 # reviewed: get email
 def extract_emails_from_text(text: str) -> list[str]:
