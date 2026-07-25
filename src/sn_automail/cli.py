@@ -36,6 +36,7 @@ MAILTO_RE = re.compile(r"mailto:([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})
 HREF_RE = re.compile(r'href=["\']([^"\']+)["\']', re.I)
 TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 TEXT_RE = re.compile(r"<[^>]+>")
+TEL_RE = re.compile(r"tel:([^\"'\s>]+)", re.I)
 PHONE_RE = re.compile(r"(?:\+?\d[\d()\-\s]{6,}\d)")
 EXCLUDED_EMAIL_DOMAINS = {"yellowpages.com.vn"}
 
