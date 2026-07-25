@@ -154,7 +154,7 @@ def read_leads(path: Path) -> tuple[object, list[Lead], dict[str, int], str]:
     return wb, leads, headers, ws.title
 
 
-# 统一的抓页函数，后面无论抓 listing 还是官网都走这里。
+# 缁熶竴鐨勬姄椤靛嚱鏁帮紝鍚庨潰鏃犺鎶?listing 杩樻槸瀹樼綉閮借蛋杩欓噷銆?
 def fetch_url(url: str, timeout: int = 20) -> str:
     req = Request(
         url,
@@ -221,6 +221,9 @@ PHONE_EXCLUDED_SUBSTRINGS = (
     re.compile(r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}"),
 )
 PHONE_CODE_SUFFIX_RE = re.compile(r"-\d{2,}$")
+PHONE_EXCLUDED_VALUES = {
+    "+84914261828",
+}
 
 
 def normalize_phone(phone: str) -> str:
@@ -241,6 +244,8 @@ def is_allowed_phone(phone: str) -> bool:
     if PHONE_CODE_SUFFIX_RE.search(compact):
         return False
     digits = re.sub(r"\D", "", compact)
+    if digits in {"84914261828"}:
+        return False
     if len(digits) < 10 or len(digits) > 15:
         return False
     return compact.startswith("+")
@@ -331,11 +336,11 @@ def extract_contact_info(html: str) -> tuple[list[str], list[str]]:
     text = strip_html(html)
     emails = extract_emails_from_text(html)
     emails.extend(m.lower() for m in MAILTO_RE.findall(html) if m.lower().rsplit("@", 1)[-1] not in EXCLUDED_EMAIL_DOMAINS)
-    # Priority: if a Zalo/WhatsApp-tagged tel: link exists, use only that
+    # Priority: if a Zalo/WhatsApp-tagged tel: link exists, use it first.
+    # If it is filtered out, fall back to the general extraction path.
     zalo_matches = ZALO_TEL_RE.findall(html)
-    if zalo_matches:
-        phones = filter_allowed_phones(normalize_phone(z) for z in zalo_matches)
-    else:
+    phones = filter_allowed_phones(normalize_phone(z) for z in zalo_matches) if zalo_matches else []
+    if not phones:
         phone_candidates = []
         for raw_tel in TEL_RE.findall(html):
             phone_candidates.append(normalize_phone(raw_tel))
@@ -656,3 +661,5 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
