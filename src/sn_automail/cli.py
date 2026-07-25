@@ -277,12 +277,16 @@ def extract_candidate_links(html: str, base_url: str) -> list[str]:
     return dedupe_preserve_order(candidates)
 
 
-# extract mail and phone from main page！！
+# extract mail and phone from main page!!! changed once!!!
 def extract_contact_info(html: str) -> tuple[list[str], list[str]]:
     text = strip_html(html)
     emails = extract_emails_from_text(html)
     emails.extend(m.lower() for m in MAILTO_RE.findall(html) if m.lower().rsplit("@", 1)[-1] not in EXCLUDED_EMAIL_DOMAINS)
-    phones = extract_phones_from_text(text)
+    phone_candidates = []
+    for raw_tel in TEL_RE.findall(html):
+        phone_candidates.append(normalize_phone(raw_tel.removeprefix("+").removeprefix("00")))
+    phone_candidates.extend(extract_phones_from_text(text))
+    phones = filter_allowed_phones(phone_candidates)
     return dedupe_preserve_order(emails), dedupe_preserve_order(phones)
 
 
